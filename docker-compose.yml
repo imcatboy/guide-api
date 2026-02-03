@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgis/postgis:17-master
+    container_name: guide_db
+    environment:
+      POSTGRES_DB: ${DATABASE_NAME}
+      POSTGRES_USER: ${DATABASE_USER}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d guide"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: guide_app
+    environment:
+      DATABASE_NAME: ${DATABASE_NAME}
+      DATABASE_ADDRESS: ${DATABASE_ADDRESS}
+      DATABASE_USER: ${DATABASE_USER}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+      DEBUG: ${DEBUG}
+      PROJECT_HOST: "0.0.0.0"
+      PROJECT_PORT: ${PROJECT_PORT}
+      API_KEY: ${API_KEY}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      CORS_HEADERS: ${CORS_HEADERS}
+    ports:
+      - "${PROJECT_PORT}:${PROJECT_PORT}"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - .:/app
+    command: >
+      sh -c "
+        echo 'Starting database migration...' &&
+        alembic upgrade head &&
+        echo 'Migration completed successfully' &&
+        echo 'Seeding database...' &&
+        python scripts/seed_db.py &&
+        echo 'Starting application server...' &&
+        python -m app.main
+      "
+
+volumes:
+  postgres_data:
